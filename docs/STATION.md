@@ -10,7 +10,7 @@ keyboard teach tool.
 The React and TypeScript frontend uses Vite, Tailwind, accessible Radix/CVA
 components, Zustand, Three.js, React Three Fiber, Drei, and URDF Loader. The
 Python backend uses FastAPI, WebSockets, NumPy, SciPy, and PySerial. An
-application instance owns one robot state and shares it between both tabs.
+application instance owns one robot state and shares it between all three tabs.
 
 The backend reads [the project DH table](../config/arm_geometry.json) as its
 original configuration. It uses the repository's DH matrices and calibrated
@@ -37,10 +37,22 @@ first setup, then open [the station](http://127.0.0.1:8126/). Later runs can omi
 `-Install`. The script builds the frontend and serves it and the WebSocket from
 the same FastAPI process. Use `-Port` for a different port.
 
+The launcher installs the Python dependencies into the repository's `venv`.
+To use webcam shape detection, download the pretrained weights into the
+repository root.
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/ultralytics/assets/releases/download/v8.4.0/FastSAM-s.pt" -OutFile "FastSAM-s.pt"
+```
+
+For standalone webcam detection, run `.\venv\Scripts\python.exe shape_detector.py`.
+Press Space to capture or resume the feed and Q to quit. Use `--help` to see
+the camera, region of interest, weights, and headless options.
+
 For development, start the backend from the repository root.
 
 ```powershell
-.\venv\Scripts\python.exe -m pip install -r requirements-station.txt
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
 .\venv\Scripts\python.exe -m uvicorn robotics_arm.station.api:app --host 127.0.0.1 --port 8126
 ```
 
@@ -140,6 +152,28 @@ and rejects unreachable moves or incompatible pen directions. Playback shows
 the sampled TCP curve of the actual planned joint segments. Pause waits for
 the current short segment to finish before holding the next one. Resume,
 restart, loop, previous/next, playback rate, and per-waypoint dwell are available.
+
+## Vision
+
+1. Open **Vision**, choose **Open camera**, and grant camera permission. Close
+   the standalone webcam preview first if it is using the same camera.
+2. Put one shape in view and press **Space** or choose **Capture frame**.
+   The station freezes the frame and shows the highest-confidence recognized
+   shape. If no shape appears or you want another attempt, press **Space**
+   again or choose **Try again**, then capture another frame.
+3. Check the result and choose **Confirm and draw**. The station runs the
+   corresponding recording once. Use **Stop motion** to interrupt playback.
+   To use the hardware, connect through **Robot connection** and explicitly
+   enable motion. The default mode is simulation.
+
+The four supplied JSONs live in `data/vision`. A fresh station uses
+`arm-station-configuration.json` by default, and a previously saved local
+configuration still takes precedence. If the geometry does not match the
+recordings, import the supplied configuration under **DH Configuration**.
+The server selects `Circle 6 cm.json`, `Square.json`, or `Triangle.json` from
+the confirmed label. The circle follows its sampled path. The square and
+triangle use Cartesian edges with a 1.5 cm pen lift at their start and finish.
+The paths use the recorded drawing positions and heights.
 
 ## Simulate contact with A4 paper
 
@@ -245,6 +279,7 @@ for the browser and preserve loopback binding for station control.
 | `GET /api/state` | Current configuration, connection and motion state, servo angles, TCP, waypoints, and paths |
 | `GET /api/ports` | Serial ports and their descriptions |
 | `GET /api/urdf` | URDF generated from the current DH configuration |
+| `POST /api/vision/detect` | Recognize a JPEG frame and return a one-time confirmation token when a shape is found |
 | `WS /ws` | State snapshots, commands, acknowledgements, and command errors |
 
 Each WebSocket client sends a monotonically increasing integer `seq`, an

@@ -29,6 +29,7 @@ type Settings = {
 export type Snapshot = {
   sequence: number; timestamp: string; mode: 'simulation' | 'hardware'; port: string | null
   connected: boolean; enabled: boolean; moving: boolean; jogging: boolean; phase: string
+  vision_shape: string | null
   servos: number[]; commanded: number[]; measured: null; state_kind: string
   motion_bounds?: [number, number][]
   tcp_waypoint_edit?: boolean

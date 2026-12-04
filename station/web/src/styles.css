@@ -104,6 +104,17 @@ h1 { font-size: clamp(1.6rem, 2.4vw, 2.05rem); font-weight: 675; letter-spacing:
 }
 .dh-work-grid .canvas-wrap { height: clamp(300px, 28vw, 420px); }
 .stack { display: flex; flex-direction: column; gap: 16px; }
+.vision-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 344px); gap: 16px; align-items: start; }
+.vision-preview { display: grid; place-items: center; min-height: 240px; aspect-ratio: 16 / 9; background: var(--inset); }
+.vision-preview > * { grid-area: 1 / 1; }
+.vision-preview video, .vision-preview canvas { width: 100%; height: 100%; max-height: 65vh; object-fit: contain; }
+.vision-preview [hidden] { display: none; }
+.vision-placeholder { display: grid; justify-items: center; gap: 12px; color: var(--muted); }
+.vision-actions, .vision-panel-body { padding: 14px; gap: 12px; }
+.vision-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.vision-panel-body { display: grid; justify-items: start; }
+.vision-panel-body progress { width: 100%; accent-color: var(--orange); }
+.vision-shape { font-size: 1.5rem; font-weight: 650; color: var(--green); }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; min-width: 0; box-shadow: 0 4px 12px #00000016; }
 .panel-header { min-height: 51px; display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; gap: 9px; border-bottom: 1px solid var(--line); }
 .panel-header h2 { font-size: .94rem; font-weight: 650; display: inline-flex; align-items: center; gap: 8px; letter-spacing: -.015em; }
@@ -278,6 +289,7 @@ progress::-moz-progress-bar { background: var(--orange); border-radius: 5px; }
   .mobile-waypoint-actions { display: flex; gap: 4px; flex-wrap: wrap; padding: 0 8px 7px; }
 }
 @media (max-width: 810px) {
+  .vision-grid { grid-template-columns: minmax(0, 1fr); }
   .app-header { height: auto; grid-template-columns: 1fr 1fr; gap: 0 8px; padding: 8px 13px 0; }
   .primary-tabs { grid-row: 2; grid-column: 1/-1; padding: 2px 0 0; }
   .primary-tabs button { min-height: 42px; padding-inline: 12px; }
@@ -292,6 +304,7 @@ progress::-moz-progress-bar { background: var(--orange); border-radius: 5px; }
   .dh-work-grid .canvas-wrap { height: clamp(310px, 61vw, 480px); }
 }
 @media (max-width: 510px) {
+  .primary-tabs button { gap: 5px; padding-inline: 8px; font-size: .77rem; }
   .workspace-details { display: none; }
   .workspace-heading { margin-bottom: 12px; }
   .side-panels { grid-template-columns: minmax(0,1fr); }

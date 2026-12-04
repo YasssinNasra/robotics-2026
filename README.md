@@ -4,10 +4,12 @@ A 3D-printed five-joint arm draws with a pen fixed to its gripper. The Lampatron
 
 ## Arm Station
 
-Arm Station is a local digital twin with two views. **DH Configuration** edits
+Arm Station is a local digital twin. **DH Configuration** edits
 the working geometry and calibration and displays homogeneous transforms.
 **Teach & Repeat** provides joint and Cartesian jogging, TCP telemetry,
-waypoints, and trajectory playback. Both use the same Python robot state.
+waypoints, and trajectory playback. **Vision** detects circles, squares, and
+triangles from webcam captures and loads the corresponding drawing paths.
+See the [camera setup](docs/STATION.md#windows-startup) for the model weights.
 
 On Windows, install Python 3.12 and Node.js 22.12 or later (Vite also supports
 Node.js 20.19 or later on the 20.x line). Run this from the repository root.

@@ -1,11 +1,12 @@
 """Local FastAPI application and WebSocket transport."""
 import asyncio
 from contextlib import asynccontextmanager
+import logging
 import os
 from pathlib import Path
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from serial.tools import list_ports
@@ -14,13 +15,17 @@ from robotics_arm.paths import REPO_ROOT
 
 from .session import Station
 from .urdf import make_urdf
+from .vision import DRAWING_CONFIGURATION, MAX_FRAME_BYTES
+
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+logger = logging.getLogger(__name__)
 
 
 def create_app(directory=None):
     @asynccontextmanager
     async def lifespan(app):
         data = directory or os.environ.get("STATION_DATA")
-        station = Station() if data is None else Station(data)
+        station = Station(default_configuration=DRAWING_CONFIGURATION) if data is None else Station(data)
         app.state.station = station
 
         async def advance():
@@ -59,10 +64,37 @@ def create_app(directory=None):
     async def get_urdf():
         return PlainTextResponse(make_urdf(app.state.station.model.config), media_type="application/xml")
 
+    @app.post("/api/vision/detect")
+    async def detect_shape(request: Request):
+        origin = request.headers.get("origin")
+        if origin and urlparse(origin).hostname not in LOCAL_HOSTS:
+            raise HTTPException(403, "Vision capture is available from the local station.")
+        if request.headers.get("content-type") != "image/jpeg":
+            raise HTTPException(415, "Send a JPEG camera frame.")
+        image = bytearray()
+        async for chunk in request.stream():
+            if len(image) + len(chunk) > MAX_FRAME_BYTES:
+                raise HTTPException(413, "The captured image is too large.")
+            image.extend(chunk)
+        if not image.startswith(b"\xff\xd8"):
+            raise HTTPException(422, "The captured image could not be read. Try again.")
+        vision = app.state.station.vision
+        try:
+            detection = await asyncio.to_thread(vision.recognize, image)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        except Exception as error:
+            logger.exception("Shape detection failed")
+            raise HTTPException(503, "Shape detection is unavailable. Check the station terminal for details.") from error
+        if detection is None:
+            return {"shape": None}
+        return {"shape": detection.label, "confidence": detection.confidence, "bounds": detection.bounds,
+                "token": vision.issue_confirmation(detection.label)}
+
     @app.websocket("/ws")
     async def socket(websocket: WebSocket):
         origin = websocket.headers.get("origin")
-        if origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1", "::1"):
+        if origin and urlparse(origin).hostname not in LOCAL_HOSTS:
             await websocket.close(code=1008)
             return
         await websocket.accept()

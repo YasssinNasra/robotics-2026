@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as Tabs from '@radix-ui/react-tabs'
-import { Activity, AlertTriangle, Box, CircuitBoard, Plug, Radio, Settings2, Waypoints, X } from 'lucide-react'
+import { Activity, AlertTriangle, Box, Camera, CircuitBoard, Plug, Radio, Settings2, Waypoints, X } from 'lucide-react'
 import { ConfigurationPanel, Matrices } from './configuration'
 import { RobotControls, TelemetryPanel, useKeyboard } from './controls'
 import { Viewport } from './robot'
 import { act, command, connect, useStation } from './state'
 import { TrajectoryPanel } from './trajectory'
 import { Button, Dialog, Select } from './ui'
+import { VisionPanel } from './vision'
 import './styles.css'
 
 function ConnectionDialog({ close }: { close: () => void }) {
@@ -66,6 +67,7 @@ function StationApp() {
   useEffect(connect, [])
   useKeyboard(tab === 'teach')
   const teaching = tab === 'teach'
+  const vision = tab === 'vision'
   const banner = alert || (state?.message_level !== 'info' ? state?.message : '') || ''
   const showBanner = banner && banner !== dismissed
   return <Tabs.Root value={tab} onValueChange={setTab}>
@@ -76,6 +78,7 @@ function StationApp() {
       <Tabs.List className="primary-tabs" aria-label="Station tabs">
         <Tabs.Trigger value="dh"><Settings2 size={16} /> DH Configuration</Tabs.Trigger>
         <Tabs.Trigger value="teach"><Waypoints size={16} /> Teach &amp; Repeat</Tabs.Trigger>
+        <Tabs.Trigger value="vision"><Camera size={16} /> Vision</Tabs.Trigger>
       </Tabs.List>
       <div className="header-status">
         <div className="websocket" title="WebSocket connection"><Radio size={14} /><span className={'status-dot ' + (online ? 'green' : '')} /><span>{online ? 'WS online' : 'WS offline'}</span></div>
@@ -87,7 +90,7 @@ function StationApp() {
     </header>
     {state ? <main className="workspace">
       <div className="workspace-heading">
-        <h1>{teaching ? 'Teach & Repeat' : 'DH Configuration'}</h1>
+        <h1>{vision ? 'Vision' : teaching ? 'Teach & Repeat' : 'DH Configuration'}</h1>
         <div className="workspace-details"><CircuitBoard size={16} /><span>5-DOF arm</span><span className="heading-divider" /><span>Arduino Mega 2560</span></div>
       </div>
       {showBanner && <div className="status-banner" role="alert">
@@ -96,6 +99,7 @@ function StationApp() {
           setDismissed(banner)
         }}><X size={15} /></Button>
       </div>}
+      {vision ? <Tabs.Content value="vision"><VisionPanel shortcuts={!connection} /></Tabs.Content> :
       <div className={'work-grid' + (teaching ? '' : ' dh-work-grid')}>
         <div className="shared-viewport"><Viewport /></div>
         <Tabs.Content value="teach" className="tab-body" forceMount>
@@ -106,7 +110,7 @@ function StationApp() {
           <aside className="side-panels stack"><TelemetryPanel /><Matrices /></aside>
           <div className="lower-work"><ConfigurationPanel /></div>
         </Tabs.Content>
-      </div>
+      </div>}
       <footer className="workspace-footer">
         <span><Activity size={14} /> {state.mode === 'simulation' ? 'Simulation' : 'Commanded state · no position feedback'}</span>
         <span>{state.connected ? 'Robot session connected' : 'Robot session disconnected'} <span className="footer-divider">·</span> {state.enabled ? 'Motion enabled' : 'Motion disabled'}</span>

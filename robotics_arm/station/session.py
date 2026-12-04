@@ -16,6 +16,7 @@ from .hardware import ArduinoArm
 from .model import Configuration, Model, original_configuration
 from .recordings import (Recording, make_waypoint, original_waypoints, plan_trajectory,
                          read_json, timestamp, write_json)
+from .vision import Vision, load_shape_recording, plan_shape
 
 WATCHDOG_SECONDS = 1.5
 KEYS = {
@@ -33,7 +34,7 @@ COMMANDS = {
     "record", "waypoint_edit", "waypoint_delete", "waypoint_duplicate", "waypoint_reorder",
     "waypoint_clear", "preview", "play", "pause", "resume", "restart", "goto",
     "save_recording", "load_recording", "rename_recording", "delete_recording",
-    "import_recording", "fault",
+    "import_recording", "fault", "vision_confirm",
 }
 
 
@@ -48,12 +49,15 @@ class Motion:
 
 
 class Station:
-    def __init__(self, directory=REPO_ROOT / "data" / "station", clock=time.monotonic):
+    def __init__(self, directory=REPO_ROOT / "data" / "station", clock=time.monotonic,
+                 *, default_configuration=None):
         self.clock = clock
         self.directory = Path(directory)
         self.project = load_geometry()
         self.original = original_configuration(self.project)
         raw_config = read_json(self.directory / "configuration.json", None)
+        if raw_config is None and default_configuration is not None:
+            raw_config = read_json(default_configuration, None)
         self.model = Model(Configuration.model_validate(raw_config) if raw_config else self.original,
                            self.project, simulation=True)
         self.configuration_revision = 0
@@ -92,6 +96,8 @@ class Station:
         self.paused_dwell = 0
         self.sequence = 0
         self.plan_dirty = True
+        self.vision = Vision()
+        self.vision_shape = None
 
     @property
     def connected(self):
@@ -226,7 +232,7 @@ class Station:
                     self.note(str(error), "warning")
             elif self.phase == "playing" and now >= self.dwell_until:
                 if self.segment == len(self.segments):
-                    if self.settings["loop"]:
+                    if self.settings["loop"] and self.vision_shape is None:
                         self.segments, self.planned = self.make_plan()
                         self.segment, self.executed = 0, []
                     else:
@@ -234,7 +240,7 @@ class Station:
                         self.plan_dirty = False
                 if self.phase == "playing":
                     segment = self.segments[self.segment]
-                    self.active = segment.waypoint
+                    self.active = segment.waypoint if self.vision_shape is None else -1
                     self.start_motion(segment.target, segment.speed)
         if self.mode == "hardware" and self.device:
             if self.health and self.health.done():
@@ -267,6 +273,7 @@ class Station:
             sequence=self.sequence, timestamp=timestamp(), mode=self.mode, port=self.port,
             connected=self.connected, enabled=self.enabled,
             moving=bool(self.motion), jogging=bool(self.jog), phase=self.phase,
+            vision_shape=self.vision_shape,
             servos=self.q.tolist(), commanded=self.commanded.tolist(), measured=None,
             motion_bounds=self.model.motion_bounds(self.mode == "hardware").tolist(),
             tcp_waypoint_edit=True,
@@ -583,7 +590,26 @@ class Station:
         plan = await asyncio.to_thread(self.make_plan)
         if not self.enabled or self.owner != client:
             return
+        self.begin_playback(plan)
+
+    async def do_vision_confirm(self, client, payload):
+        self.require_idle()
+        token = payload.get("token")
+        shape = self.vision.confirmed_shape(token)
+        waypoints = load_shape_recording(shape).waypoints
+        if any(point.configuration != self.model.config.fingerprint() for point in waypoints):
+            raise ValueError("Load the supplied arm-station-configuration.json in DH Configuration before drawing.")
+        self.require_motion(client)
+        plan = await asyncio.to_thread(plan_shape, self.model, self.q.copy(), shape, waypoints,
+                                       self.mode == "hardware")
+        if not self.enabled or self.owner != client:
+            raise ValueError("Motion was stopped before the drawing started.")
+        self.vision.pending.pop(token, None)
+        self.begin_playback(plan, shape)
+
+    def begin_playback(self, plan, vision_shape=None):
         self.segments, self.planned = plan
+        self.vision_shape = vision_shape
         self.phase, self.segment, self.active = "playing", 0, -1
         self.executed, self.dwell_until, self.paused_dwell = [], 0, 0
         self.note("")

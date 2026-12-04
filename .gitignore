@@ -21,3 +21,4 @@ station/web/test-results/
 station/web/playwright-report/
 data/station/
 .pytest_cache/
+/FastSAM-s.pt
